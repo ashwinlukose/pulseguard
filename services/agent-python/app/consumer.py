@@ -5,6 +5,7 @@ import time
 from confluent_kafka import Consumer, Producer, KafkaError
 from prometheus_client import Counter, Histogram, start_http_server
 from sentence_transformers import SentenceTransformer
+from app.executor import RemediationExecutor
 
 from app.agent import OpsSynthesisAgent
 from app.config import settings
@@ -44,6 +45,8 @@ def _handle_sigterm(signum, frame):
 def main():
     signal.signal(signal.SIGINT, _handle_sigterm)
     signal.signal(signal.SIGTERM, _handle_sigterm)
+    executor = RemediationExecutor(repo, poll_interval=2.0)
+    executor.start()
 
     start_http_server(settings.metrics_port)
     log.info("Prometheus metrics exposed on :%d/metrics", settings.metrics_port)
@@ -154,8 +157,9 @@ def main():
             )
     finally:
         consumer.close()
+        executor.stop()
+        consumer.close()
         log.info("PulseGuard Python worker stopped cleanly.")
-
 
 if __name__ == "__main__":
     main()

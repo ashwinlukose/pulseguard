@@ -113,3 +113,45 @@ class IncidentRepository:
             )
             conn.commit()
             return incident_id
+
+    def claim_approved_incident(self) -> Optional[Dict[str, Any]]:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id::text, service_name, proposed_action, action_parameters
+                FROM incidents
+                WHERE status = 'APPROVED'::incident_status
+                ORDER BY updated_at ASC
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED;
+                """
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            return {
+                "id": row[0],
+                "service_name": row[1],
+                "proposed_action": row[2],
+                "action_parameters": row[3] or {},
+            }
+
+    def mark_incident_executed(self, incident_id: str, success: bool, execution_notes: str) -> None:
+        new_status = "EXECUTED" if success else "FAILED"
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE incidents
+                SET status = %s::incident_status, updated_at = NOW()
+                WHERE id = %s::uuid AND status = 'APPROVED'::incident_status;
+                """,
+                (new_status, incident_id),
+            )
+            cur.execute(
+                """
+                INSERT INTO incident_audit_logs (incident_id, previous_status, new_status, actor, notes)
+                VALUES (%s::uuid, 'APPROVED'::incident_status, %s::incident_status, 'remediation-executor', %s);
+                """,
+                (incident_id, new_status, execution_notes),
+            )
+            conn.commit()
