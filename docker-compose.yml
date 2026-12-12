@@ -54,7 +54,7 @@ services:
       POSTGRES_PASSWORD: pulseguard_dev_password
       POSTGRES_DB: pulseguard
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
